@@ -4,6 +4,7 @@ const setupForm = document.querySelector("#setupForm");
 const setupError = document.querySelector("#setupError");
 const leagueIdInput = document.querySelector("#leagueIdInput");
 const teamNameInput = document.querySelector("#teamNameInput");
+const teamOptions = document.querySelector("#teamOptions");
 const pageTitle = document.querySelector("#pageTitle");
 const leagueMeta = document.querySelector("#leagueMeta");
 const dataStatus = document.querySelector("#dataStatus");
@@ -33,7 +34,22 @@ const median = (values) => {
   return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
 };
 const initials = (name) => String(name || "?").split(/\s+/).map((word) => word[0]).join("").slice(0, 2).toUpperCase();
+const normalizeTeam = (value = "") => String(value).toLowerCase().replace(/[^a-z0-9]/g, "");
 const infoButton = (label, text) => `<button type="button" class="info-button" aria-label="About ${escapeHtml(label)}" aria-expanded="false" data-info="${escapeHtml(text)}" title="${escapeHtml(text)}">i</button>`;
+
+function findTeam(data, requestedTeam) {
+  const wanted = normalizeTeam(requestedTeam);
+  if (!wanted) return null;
+  return data.teams.find((team) => normalizeTeam(team.name) === wanted)
+    || data.teams.find((team) => normalizeTeam(team.manager) === wanted)
+    || data.teams.find((team) => normalizeTeam(team.name).includes(wanted) || wanted.includes(normalizeTeam(team.name)))
+    || null;
+}
+
+function updateTeamIdentity(teamName) {
+  document.title = `Dynasty Room — ${teamName}`;
+  document.querySelector('meta[name="description"]')?.setAttribute("content", `Dynasty trade intelligence for ${teamName}`);
+}
 
 function hideInfo() {
   infoPopover.hidden = true;
@@ -133,8 +149,9 @@ function ordinal(n) {
 
 async function loadLeague({ quiet = false } = {}) {
   if (!state.leagueId) return openSetup();
-  if (!quiet) content.innerHTML = `<div class="loading"><div><div class="loader"></div><h2>Loading Fighting Bills</h2><p>Syncing Sleeper and FantasyCalc…</p></div></div>`;
+  if (!quiet) content.innerHTML = `<div class="loading"><div><div class="loader"></div><h2>Loading ${escapeHtml(state.teamName)}</h2><p>Syncing Sleeper and FantasyCalc…</p></div></div>`;
   try {
+    const previousRosterId = state.mine?.rosterId || null;
     let data;
     let publishedSnapshot = false;
     try {
@@ -145,19 +162,25 @@ async function loadLeague({ quiet = false } = {}) {
       const response = await fetch(new URL("./data/league.json", import.meta.url));
       if (!response.ok) throw new Error("Could not load the published league snapshot.");
       data = await response.json();
-      const requested = state.teamName.toLowerCase().replace(/[^a-z0-9]/g, "");
-      const published = String(data.requestedTeam || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-      if (String(data.league.id) !== String(state.leagueId) || requested !== published) {
-        throw new Error("The published site contains the Fighting Bills league snapshot. Run the app locally to connect a different league or team.");
+      if (String(data.league.id) !== String(state.leagueId)) {
+        throw new Error("The published site contains this league only. Run the app locally to connect a different league.");
       }
       publishedSnapshot = true;
     }
+    const selectedTeam = findTeam(data, state.teamName);
+    if (!selectedTeam) {
+      const names = data.teams.map((team) => team.name).join(", ");
+      throw new Error(`I found the league, but not “${state.teamName}”. Available teams: ${names}`);
+    }
+    data.myRosterId = selectedTeam.rosterId;
+    data.requestedTeam = selectedTeam.name;
     state.data = data;
     state.analysis = analyzeLeague(data);
     state.mine = state.analysis.mine;
-    if (!state.mine) {
-      const names = data.teams.map((team) => team.name).join(", ");
-      throw new Error(`I found the league, but not “${state.teamName}”. Available teams: ${names}`);
+    state.teamName = selectedTeam.name;
+    updateTeamIdentity(state.teamName);
+    if (previousRosterId !== state.mine.rosterId) {
+      state.trade = { partnerId: null, give: [], get: [] };
     }
     localStorage.setItem("dynastyRoomLeagueIdV2", state.leagueId);
     localStorage.setItem("dynastyRoomTeamNameV2", state.teamName);
@@ -180,12 +203,14 @@ async function loadLeague({ quiet = false } = {}) {
 function openSetup() {
   leagueIdInput.value = state.leagueId;
   teamNameInput.value = state.teamName;
+  teamOptions.innerHTML = (state.data?.teams || []).map((team) => `<option value="${escapeHtml(team.name)}" label="${escapeHtml(team.manager)}"></option>`).join("");
   setupError.textContent = "";
   if (!setupDialog.open) setupDialog.showModal();
 }
 
 function renderEmpty(error = "") {
-  pageTitle.textContent = "Fighting Bills";
+  pageTitle.textContent = state.teamName || "Choose a team";
+  updateTeamIdentity(state.teamName || "Dynasty Room");
   content.innerHTML = `<div class="empty-state">
     <div class="empty-copy"><p class="eyebrow">LEAGUE NOT LOADED</p><h2>Check your Sleeper settings.</h2><button class="button primary" id="emptyConnect">Open settings</button>${error ? `<p class="form-error">${escapeHtml(error)}</p>` : ""}</div>
     <div class="empty-visual"><div class="field-lines"></div><div class="floating-card one"><span>League ID</span><strong>${escapeHtml(state.leagueId || "Not set")}</strong></div><div class="floating-card two"><span>Team</span><strong>${escapeHtml(state.teamName)}</strong></div></div>
@@ -304,12 +329,12 @@ function renderLab() {
   const mineAssets = allAssets(state.mine);
   const theirAssets = partner ? allAssets(partner) : [];
   const values = tradeValues();
-  const verdict = values.fairness >= 90 ? ["Market-balanced", "This is inside a normal negotiation band."] : values.delta > 0 ? ["Value leans Fighting Bills", "Expect the other manager to ask for more."] : ["You’re paying a premium", "Make sure lineup impact justifies the price."];
+  const verdict = values.fairness >= 90 ? ["Market-balanced", "This is inside a normal negotiation band."] : values.delta > 0 ? [`Value leans ${state.mine.name}`, "Expect the other manager to ask for more."] : ["You’re paying a premium", "Make sure lineup impact justifies the price."];
   content.innerHTML = `<div class="lab-layout">
     <section class="card trade-board">
       <div class="partner-select"><div><p class="eyebrow">BUILD THE DEAL</p><h2>Offer sheet</h2></div><label style="margin:0">Trade partner<select id="partnerSelect">${state.data.teams.filter((team) => team.rosterId !== state.mine.rosterId).map((team) => `<option value="${team.rosterId}" ${team.rosterId === partner?.rosterId ? "selected" : ""}>${escapeHtml(team.name)}</option>`).join("")}</select></label></div>
       <div class="trade-columns">
-        <div class="trade-side"><div class="trade-side-head"><h3>Fighting Bills sends</h3><span>${fmt(values.give.adjusted)}</span></div>${assetList("give", state.trade.give)}<div class="asset-picker">${assetPicker("give", mineAssets, state.trade.give)}</div></div>
+        <div class="trade-side"><div class="trade-side-head"><h3>${escapeHtml(state.mine.name)} sends</h3><span>${fmt(values.give.adjusted)}</span></div>${assetList("give", state.trade.give)}<div class="asset-picker">${assetPicker("give", mineAssets, state.trade.give)}</div></div>
         <div class="swap-mark">⇄</div>
         <div class="trade-side"><div class="trade-side-head"><h3>${escapeHtml(partner?.name || "Partner")} sends</h3><span>${fmt(values.get.adjusted)}</span></div>${assetList("get", state.trade.get)}<div class="asset-picker">${assetPicker("get", theirAssets, state.trade.get)}</div></div>
       </div>
@@ -380,7 +405,7 @@ document.querySelector("#refreshButton").addEventListener("click", () => loadLea
 setupForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const leagueId = leagueIdInput.value.trim();
-  const teamName = teamNameInput.value.trim() || "Fighting Bills";
+  const teamName = teamNameInput.value.trim() || state.mine?.name || "Fighting Bills";
   if (!/^\d{6,24}$/.test(leagueId)) {
     setupError.textContent = "Enter the numeric league ID from your Sleeper league URL.";
     return;

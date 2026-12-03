@@ -16,7 +16,7 @@ No install step or third-party JavaScript package is required. Node.js 20 or new
 
 ## Published site
 
-The public dashboard is deployed to GitHub Pages from `main`. Because GitHub Pages is static, the deployment workflow builds a Fighting Bills league snapshot before publishing. It refreshes on every push, on manual runs, and once daily. The local server continues to load live data and supports changing the league or team in Settings.
+The public dashboard is deployed to GitHub Pages from `main`. Because GitHub Pages is static, the deployment workflow builds the full league snapshot before publishing. It defaults to Fighting Bills, supports switching among teams in that league, and refreshes on every push, on manual runs, and once daily. The local server continues to load live data and supports changing the league or team in Settings.
 
 ## What is included
 

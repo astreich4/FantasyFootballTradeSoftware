@@ -47,7 +47,8 @@
       <p class="eyebrow">SETTINGS</p>
       <h2>League and team</h2>
       <label>Sleeper league ID<input id="leagueIdInput" name="leagueId" inputmode="numeric" autocomplete="off" placeholder="e.g. 112233445566778899"></label>
-      <label>Your team name<input id="teamNameInput" name="teamName" value="Fighting Bills" autocomplete="off"></label>
+      <label>Your team name<input id="teamNameInput" name="teamName" value="Fighting Bills" list="teamOptions" autocomplete="off"></label>
+      <datalist id="teamOptions"></datalist>
       <p class="form-error" id="setupError"></p>
       <div class="dialog-actions"><span class="dialog-spacer"></span><button class="button secondary" value="cancel">Cancel</button><button class="button primary" id="connectButton" value="default">Save</button></div>
     </form>
