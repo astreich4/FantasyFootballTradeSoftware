@@ -21,8 +21,6 @@ const state = {
   analysis: null,
   targetFilter: "ALL",
   targetSearch: "",
-  chatMode: "local",
-  messages: [{ role: "assistant", text: "Ask about a player, target, or the trade currently in Trade Lab." }],
   trade: { partnerId: null, give: [], get: [] }
 };
 
@@ -184,13 +182,12 @@ function renderEmpty(error = "") {
 function render() {
   if (!state.data || !state.mine) return renderEmpty();
   document.querySelectorAll(".nav-button").forEach((button) => button.classList.toggle("active", button.dataset.page === state.page));
-  const titles = { overview: "Team overview", targets: "Trade targets", lab: "Trade lab", league: "League rosters", chat: "Trade chat" };
+  const titles = { overview: "Team overview", targets: "Trade targets", lab: "Trade lab", league: "League rosters" };
   pageTitle.textContent = titles[state.page];
   if (state.page === "overview") renderOverview();
   if (state.page === "targets") renderTargets();
   if (state.page === "lab") renderLab();
   if (state.page === "league") renderLeague();
-  if (state.page === "chat") renderChat();
 }
 
 function renderOverview() {
@@ -303,17 +300,11 @@ function renderLab() {
         <div class="trade-side"><div class="trade-side-head"><h3>${escapeHtml(partner?.name || "Partner")} sends</h3><span>${fmt(values.get.adjusted)}</span></div>${assetList("get", state.trade.get)}<div class="asset-picker">${assetPicker("get", theirAssets, state.trade.get)}</div></div>
       </div>
     </section>
-    <aside class="card trade-result"><p class="eyebrow">VALUE</p><h3 class="metric-label">Trade balance ${infoButton("trade balance", "Fairness compares adjusted value on both sides. The best asset receives a small consolidation premium when several pieces are exchanged for one.")}</h3><div class="fairness-ring" style="--score:${values.fairness}"><div><strong>${values.fairness}</strong><span>fairness</span></div></div><div class="verdict"><strong>${verdict[0]}</strong><span>${verdict[1]}</span></div><div class="trade-totals"><div class="trade-total"><span>You send</span><strong>${fmt(values.give.adjusted)}</strong></div><div class="trade-total"><span>You receive</span><strong>${fmt(values.get.adjusted)}</strong></div><div class="trade-total"><span>Difference</span><strong class="${values.delta >= 0 ? "trend up" : "trend down"}">${signed(values.delta)}</strong></div></div><button class="button primary" id="askAboutTrade" style="width:100%" ${!state.trade.give.length && !state.trade.get.length ? "disabled" : ""}>Ask about this trade</button><p style="margin:14px 0 0;color:var(--faint);font-size:12px">Includes a consolidation premium of up to 12%.</p></aside>
+    <aside class="card trade-result"><p class="eyebrow">VALUE</p><h3 class="metric-label">Trade balance ${infoButton("trade balance", "Fairness compares adjusted value on both sides. The best asset receives a small consolidation premium when several pieces are exchanged for one.")}</h3><div class="fairness-ring" style="--score:${values.fairness}"><div><strong>${values.fairness}</strong><span>fairness</span></div></div><div class="verdict"><strong>${verdict[0]}</strong><span>${verdict[1]}</span></div><div class="trade-totals"><div class="trade-total"><span>You send</span><strong>${fmt(values.give.adjusted)}</strong></div><div class="trade-total"><span>You receive</span><strong>${fmt(values.get.adjusted)}</strong></div><div class="trade-total"><span>Difference</span><strong class="${values.delta >= 0 ? "trend up" : "trend down"}">${signed(values.delta)}</strong></div></div><p style="margin:14px 0 0;color:var(--faint);font-size:12px">Includes a consolidation premium of up to 12%.</p></aside>
   </div>`;
   document.querySelector("#partnerSelect")?.addEventListener("change", (event) => { state.trade.partnerId = Number(event.target.value); state.trade.get = []; renderLab(); });
   document.querySelectorAll("[data-add-side]").forEach((button) => button.addEventListener("click", () => addAsset(button.dataset.addSide, button.dataset.assetKey)));
   document.querySelectorAll("[data-remove-side]").forEach((button) => button.addEventListener("click", () => removeAsset(button.dataset.removeSide, button.dataset.assetKey)));
-  document.querySelector("#askAboutTrade")?.addEventListener("click", () => {
-    state.messages.push({ role: "user", text: "Evaluate the mock trade currently in Trade Lab. Should Fighting Bills make it, and what counteroffer creates better leverage?" });
-    state.page = "chat";
-    render();
-    sendLatestMessage();
-  });
 }
 
 function assetList(side, assets) {
@@ -342,69 +333,6 @@ function renderLeague() {
   const maxTotal = Math.max(...sorted.map((team) => team.totalValue), 1);
   content.innerHTML = `<div class="section-head" style="margin-top:0"><div><p class="eyebrow">LEAGUE</p><h2>Roster values</h2></div></div>
   <div class="card league-table"><div class="league-row header"><span>#</span><span>Franchise</span><span class="metric-label">Total ${infoButton("total value", "Player value plus future draft-pick value.")}</span><span class="metric-label">Core ${infoButton("core value", "Value of the roster's ten highest-valued players.")}</span><span class="metric-label">Picks ${infoButton("pick value", `Estimated value of ${state.data.league.firstPickSeason}–${state.data.league.firstPickSeason + 2} rookie picks.`)}</span><span class="metric-label">Age ${infoButton("core age", "Dynasty-value-weighted average age.")}</span><span>Record</span></div>${sorted.map((team, index) => `<div class="league-row ${team.rosterId === state.mine.rosterId ? "mine" : ""}"><span class="rank">${index + 1}</span><div class="team-cell">${teamAvatar(team)}<span><strong>${escapeHtml(team.name)}${team.rosterId === state.mine.rosterId ? " · YOU" : ""}</strong><small>${escapeHtml(team.manager)}</small></span></div><div class="bar-cell"><strong>${fmt(team.totalValue)}</strong><span class="bar"><i style="width:${team.totalValue / maxTotal * 100}%"></i></span></div><strong>${fmt(team.starterValue)}</strong><strong>${fmt(team.pickValue)}</strong><strong>${team.weightedAge?.toFixed(1) || "—"}</strong><strong>${team.wins || team.losses ? `${team.wins}–${team.losses}` : "—"}</strong></div>`).join("")}</div>`;
-}
-
-function chatContext() {
-  const partner = state.data?.teams.find((team) => team.rosterId === Number(state.trade.partnerId));
-  const latestTarget = state.trade.get.find((asset) => asset.type === "player");
-  return {
-    league: state.data?.league,
-    fightingBills: state.mine ? { name: state.mine.name, totalValue: state.mine.totalValue, starterValue: state.mine.starterValue, pickValue: state.mine.pickValue, weightedAge: state.mine.weightedAge, positionValues: state.mine.byPosition, topPlayers: state.mine.players.slice(0, 15).map(compactPlayer) } : null,
-    strategy: state.analysis?.strategy,
-    target: latestTarget ? state.analysis.targets.find((target) => target.id === latestTarget.id && target.ownerRosterId === partner?.rosterId) : null,
-    trade: { partner: partner?.name, give: state.trade.give.map(compactAsset), get: state.trade.get.map(compactAsset), valuation: tradeValues() },
-    leagueTeams: state.data?.teams.map((team) => ({ name: team.name, totalValue: team.totalValue, starterValue: team.starterValue, pickValue: team.pickValue, age: team.weightedAge }))
-  };
-}
-
-function compactPlayer(player) { return { name: player.name, position: player.position, age: player.age, value: player.value, trend30Day: player.trend }; }
-function compactAsset(asset) { return { name: asset.name, type: asset.type, position: asset.position, age: asset.age, value: asset.value, trend30Day: asset.trend }; }
-
-function renderChat() {
-  const healthLabel = state.chatMode === "openai" ? "ChatGPT" : "Local";
-  content.innerHTML = `<div class="chat-layout"><section class="card chat-card"><div class="chat-head"><div><p class="eyebrow">TRADE CHAT</p><h3>Fighting Bills</h3></div><span class="mode-badge">${healthLabel}</span></div><div class="messages" id="messages">${state.messages.map((message) => `<div class="message ${message.role === "user" ? "user" : ""}"><small>${message.role === "user" ? "YOU" : "ANALYSIS"}</small>${escapeHtml(message.text)}</div>`).join("")}</div><form class="chat-form" id="chatForm"><textarea id="chatInput" placeholder="Ask about a player or trade…" required></textarea><button class="button primary">Send</button></form></section>
-  <aside class="card prompt-card"><p class="eyebrow">QUICK QUESTIONS</p><div class="prompt-list">${[
-    "Which contender should I approach, and what do they need?",
-    "Am I positioned to contend or should I re-tool?",
-    "Find a younger WR I can acquire without moving my best pick.",
-    "What is the strongest counteroffer for my current mock trade?"
-  ].map((prompt) => `<button class="prompt-button">${prompt}</button>`).join("")}</div></aside></div>`;
-  const messages = document.querySelector("#messages");
-  messages.scrollTop = messages.scrollHeight;
-  document.querySelector("#chatForm")?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const input = document.querySelector("#chatInput");
-    const text = input.value.trim();
-    if (!text) return;
-    state.messages.push({ role: "user", text });
-    input.value = "";
-    renderChat();
-    await sendLatestMessage();
-  });
-  document.querySelectorAll(".prompt-button").forEach((button) => button.addEventListener("click", () => {
-    state.messages.push({ role: "user", text: button.textContent });
-    renderChat();
-    sendLatestMessage();
-  }));
-}
-
-async function sendLatestMessage() {
-  const latest = [...state.messages].reverse().find((message) => message.role === "user");
-  if (!latest) return;
-  state.messages.push({ role: "assistant", text: "Analyzing…", pending: true });
-  renderChat();
-  try {
-    const response = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: latest.text, context: chatContext() }) });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Analyst request failed.");
-    state.messages = state.messages.filter((message) => !message.pending);
-    state.messages.push({ role: "assistant", text: result.answer });
-    state.chatMode = result.mode;
-  } catch (error) {
-    state.messages = state.messages.filter((message) => !message.pending);
-    state.messages.push({ role: "assistant", text: `I couldn’t complete that analysis: ${error.message}` });
-  }
-  renderChat();
 }
 
 function bindPageLinks() {
@@ -450,11 +378,7 @@ setupForm.addEventListener("submit", (event) => {
 });
 
 async function bootstrap() {
-  const [health, config] = await Promise.all([
-    fetch("/api/health").then((response) => response.json()).catch(() => ({})),
-    fetch("/api/config").then((response) => response.json()).catch(() => ({}))
-  ]);
-  state.chatMode = health.chat || "local";
+  const config = await fetch("/api/config").then((response) => response.json()).catch(() => ({}));
   state.leagueId = localStorage.getItem("dynastyRoomLeagueIdV2") || config.leagueId || "";
   state.teamName = localStorage.getItem("dynastyRoomTeamNameV2") || config.teamName || "Fighting Bills";
   if (state.leagueId) loadLeague(); else renderEmpty();
