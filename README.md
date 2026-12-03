@@ -14,6 +14,10 @@ Then open [http://127.0.0.1:4173](http://127.0.0.1:4173). It loads **The Standar
 
 No install step or third-party JavaScript package is required. Node.js 20 or newer is enough.
 
+## Published site
+
+The public dashboard is deployed to GitHub Pages from `main`. Because GitHub Pages is static, the deployment workflow builds a Fighting Bills league snapshot before publishing. It refreshes on every push, on manual runs, and once daily. The local server continues to load live data and supports changing the league or team in Settings.
+
 ## What is included
 
 - **War room:** contender window, dynasty capital, core age, position leverage, and a three-move strategy memo.

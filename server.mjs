@@ -72,7 +72,7 @@ function summarizeTeam(team) {
   return team;
 }
 
-async function buildLeague(leagueId, requestedTeam) {
+export async function buildLeague(leagueId, requestedTeam) {
   if (!/^\d{6,24}$/.test(leagueId)) throw new Error("Enter a valid numeric Sleeper league ID.");
   const base = "https://api.sleeper.app/v1";
   const league = await fetchJson(`${base}/league/${leagueId}`);
@@ -215,6 +215,9 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(port, "127.0.0.1", () => {
-  console.log(`Dynasty Room is running at http://127.0.0.1:${port}`);
-});
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirectRun) {
+  server.listen(port, "127.0.0.1", () => {
+    console.log(`Dynasty Room is running at http://127.0.0.1:${port}`);
+  });
+}

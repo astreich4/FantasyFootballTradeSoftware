@@ -6,7 +6,8 @@
   "description": "Local dynasty fantasy football trade intelligence for Sleeper leagues",
   "scripts": {
     "start": "node server.mjs",
-    "check": "node --check server.mjs && node --check public/app.js"
+    "check": "node --check server.mjs && node --check public/app.js && node --check scripts/build-static.mjs",
+    "build:static": "node scripts/build-static.mjs"
   },
   "engines": {
     "node": ">=20"

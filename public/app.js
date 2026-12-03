@@ -135,9 +135,23 @@ async function loadLeague({ quiet = false } = {}) {
   if (!state.leagueId) return openSetup();
   if (!quiet) content.innerHTML = `<div class="loading"><div><div class="loader"></div><h2>Loading Fighting Bills</h2><p>Syncing Sleeper and FantasyCalc…</p></div></div>`;
   try {
-    const response = await fetch(`/api/league/${encodeURIComponent(state.leagueId)}?team=${encodeURIComponent(state.teamName)}`);
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Could not load the league.");
+    let data;
+    let publishedSnapshot = false;
+    try {
+      const response = await fetch(`/api/league/${encodeURIComponent(state.leagueId)}?team=${encodeURIComponent(state.teamName)}`);
+      if (!response.ok) throw new Error("Live API unavailable");
+      data = await response.json();
+    } catch {
+      const response = await fetch(new URL("./data/league.json", import.meta.url));
+      if (!response.ok) throw new Error("Could not load the published league snapshot.");
+      data = await response.json();
+      const requested = state.teamName.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const published = String(data.requestedTeam || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (String(data.league.id) !== String(state.leagueId) || requested !== published) {
+        throw new Error("The published site contains the Fighting Bills league snapshot. Run the app locally to connect a different league or team.");
+      }
+      publishedSnapshot = true;
+    }
     state.data = data;
     state.analysis = analyzeLeague(data);
     state.mine = state.analysis.mine;
@@ -147,7 +161,7 @@ async function loadLeague({ quiet = false } = {}) {
     }
     localStorage.setItem("dynastyRoomLeagueIdV2", state.leagueId);
     localStorage.setItem("dynastyRoomTeamNameV2", state.teamName);
-    dataStatus.textContent = "Data current";
+    dataStatus.textContent = publishedSnapshot ? "Published snapshot" : "Data current";
     dataTime.textContent = `${data.market.source} · ${new Date(data.market.fetchedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
     dataPill.classList.add("live");
     leagueMeta.textContent = `${data.league.name} · ${data.league.format.toUpperCase()} · ${data.league.ppr} PPR`;
@@ -378,7 +392,14 @@ setupForm.addEventListener("submit", (event) => {
 });
 
 async function bootstrap() {
-  const config = await fetch("/api/config").then((response) => response.json()).catch(() => ({}));
+  let config = {};
+  try {
+    const response = await fetch("/api/config");
+    if (!response.ok) throw new Error("Local config unavailable");
+    config = await response.json();
+  } catch {
+    config = await fetch(new URL("./data/config.json", import.meta.url)).then((response) => response.ok ? response.json() : {}).catch(() => ({}));
+  }
   state.leagueId = localStorage.getItem("dynastyRoomLeagueIdV2") || config.leagueId || "";
   state.teamName = localStorage.getItem("dynastyRoomTeamNameV2") || config.teamName || "Fighting Bills";
   if (state.leagueId) loadLeague(); else renderEmpty();
