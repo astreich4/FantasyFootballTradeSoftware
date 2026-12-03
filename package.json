@@ -1,0 +1,14 @@
+{
+  "name": "dynasty-room",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local dynasty fantasy football trade intelligence for Sleeper leagues",
+  "scripts": {
+    "start": "node server.mjs",
+    "check": "node --check server.mjs && node --check public/app.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

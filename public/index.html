@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Dynasty trade intelligence for Fighting Bills">
+  <title>Dynasty Room — Fighting Bills</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="app">
+    <aside class="rail">
+      <button class="brand" data-page="overview" aria-label="Dynasty Room home"><span>DR</span></button>
+      <nav aria-label="Primary navigation">
+        <button class="nav-button active" data-page="overview" aria-label="My team"><span class="nav-icon">⌂</span><span>My team</span></button>
+        <button class="nav-button" data-page="targets" aria-label="Trade targets"><span class="nav-icon">◎</span><span>Targets</span></button>
+        <button class="nav-button" data-page="lab" aria-label="Trade lab"><span class="nav-icon">⇄</span><span>Trade lab</span></button>
+        <button class="nav-button" data-page="league" aria-label="League rosters"><span class="nav-icon">▦</span><span>League</span></button>
+        <button class="nav-button" data-page="chat" aria-label="Ask analyst"><span class="nav-icon">✦</span><span>Ask AI</span></button>
+      </nav>
+      <button class="nav-button settings-button" id="openSettings" aria-label="League settings"><span class="nav-icon">⚙</span><span>Settings</span></button>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div>
+          <p class="eyebrow" id="leagueMeta">FIGHTING BILLS</p>
+          <h1 id="pageTitle">Team overview</h1>
+        </div>
+        <div class="top-actions">
+          <div class="data-pill"><span></span><strong id="dataStatus">Awaiting league</strong><small id="dataTime">Sleeper + market data</small></div>
+          <button class="button secondary" id="refreshButton">Refresh data</button>
+          <button class="button secondary" id="openSettingsTop">Settings</button>
+          <button class="button primary" data-page="lab">Mock a trade</button>
+        </div>
+      </header>
+
+      <section id="content" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <dialog id="setupDialog">
+    <form method="dialog" id="setupForm">
+      <button class="dialog-close" value="cancel" aria-label="Close">×</button>
+      <p class="eyebrow">SETTINGS</p>
+      <h2>League and team</h2>
+      <label>Sleeper league ID<input id="leagueIdInput" name="leagueId" inputmode="numeric" autocomplete="off" placeholder="e.g. 112233445566778899"></label>
+      <label>Your team name<input id="teamNameInput" name="teamName" value="Fighting Bills" autocomplete="off"></label>
+      <p class="form-error" id="setupError"></p>
+      <div class="dialog-actions"><span class="dialog-spacer"></span><button class="button secondary" value="cancel">Cancel</button><button class="button primary" id="connectButton" value="default">Save</button></div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status"></div>
+  <div class="info-popover" id="infoPopover" role="tooltip" hidden></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
