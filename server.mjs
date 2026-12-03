@@ -185,12 +185,54 @@ async function buildLeague(leagueId, requestedTeam) {
   };
 }
 
+function localAnalyst(question, context = {}) {
+  const trade = context.trade;
+  if (trade?.give?.length || trade?.get?.length) {
+    const give = (trade.give || []).reduce((s, a) => s + Number(a.value || 0), 0);
+    const get = (trade.get || []).reduce((s, a) => s + Number(a.value || 0), 0);
+    const delta = get - give;
+    const pct = give ? Math.round((delta / give) * 100) : 0;
+    const verdict = Math.abs(pct) <= 8 ? "The market value is close to even." : pct > 8 ? "You are buying value on paper." : "You are paying a meaningful premium.";
+    return `${verdict} Fighting Bills sends ${give.toLocaleString()} and receives ${get.toLocaleString()} (${pct >= 0 ? "+" : ""}${pct}%). In dynasty, I would also check roster consolidation, lineup fit, age curve, and whether the best player in the deal justifies a premium. Add an OpenAI API key for a deeper, conversational scenario analysis.`;
+  }
+  const target = context.target;
+  if (target) return `${target.name} is a ${target.position} target valued at ${Number(target.value || 0).toLocaleString()}. The model likes the fit because of ${target.reasons?.join(", ") || "market value and roster construction"}. Build the proposed package in Trade Lab to test the price.`;
+  return `I can analyze a selected target or any mock trade with the local valuation model now. For open-ended questions like “Should I rebuild?” or multi-step negotiations, start the server with OPENAI_API_KEY set to enable the ChatGPT-backed analyst.`;
+}
+
+async function chat(body) {
+  const question = String(body.question || "").trim();
+  if (!question) throw new Error("Ask a trade question first.");
+  if (!process.env.OPENAI_API_KEY) return { answer: localAnalyst(question, body.context), mode: "local" };
+  const model = process.env.OPENAI_MODEL || "gpt-5-mini";
+  const instructions = `You are a rigorous dynasty fantasy football trade analyst. The user's team is Fighting Bills. Use the supplied league, roster, target, and mock-trade data. Distinguish market value from roster fit, account for age and league format, call out uncertainty, and never invent player facts outside the supplied data. Be concise, give a verdict, explain the leverage, and suggest one counteroffer when relevant.`;
+  const apiResponse = await fetch("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers: { authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({ model, instructions, input: `${question}\n\nCurrent app context:\n${JSON.stringify(body.context || {}).slice(0, 50000)}` }),
+    signal: AbortSignal.timeout(60000)
+  });
+  const payload = await apiResponse.json();
+  if (!apiResponse.ok) throw new Error(payload?.error?.message || "OpenAI request failed.");
+  const answer = payload.output_text || payload.output?.flatMap((o) => o.content || []).find((c) => c.type === "output_text")?.text;
+  return { answer: answer || "The analyst returned an empty response.", mode: "openai", model };
+}
+
+async function readBody(req) {
+  let raw = "";
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > 1_000_000) throw new Error("Request too large.");
+  }
+  return raw ? JSON.parse(raw) : {};
+}
+
 const mime = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
 
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-    if (url.pathname === "/api/health") return json(res, 200, { ok: true });
+    if (url.pathname === "/api/health") return json(res, 200, { ok: true, chat: process.env.OPENAI_API_KEY ? "openai" : "local", model: process.env.OPENAI_MODEL || "gpt-5-mini" });
     if (url.pathname === "/api/config") return json(res, 200, {
       leagueId: process.env.SLEEPER_LEAGUE_ID || "",
       teamName: process.env.SLEEPER_TEAM_NAME || "Fighting Bills"
@@ -200,6 +242,7 @@ const server = http.createServer(async (req, res) => {
       const data = await buildLeague(leagueId, url.searchParams.get("team") || "Fighting Bills");
       return json(res, 200, data);
     }
+    if (url.pathname === "/api/chat" && req.method === "POST") return json(res, 200, await chat(await readBody(req)));
     if (url.pathname.startsWith("/api/")) return json(res, 404, { error: "Unknown API route." });
 
     const requestPath = url.pathname === "/" ? "/index.html" : url.pathname;
@@ -217,4 +260,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(port, "127.0.0.1", () => {
   console.log(`Dynasty Room is running at http://127.0.0.1:${port}`);
+  console.log(`Trade chat: ${process.env.OPENAI_API_KEY ? `OpenAI (${process.env.OPENAI_MODEL || "gpt-5-mini"})` : "local analyst — set OPENAI_API_KEY to enable OpenAI"}`);
 });
